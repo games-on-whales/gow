@@ -151,13 +151,8 @@ echo "**** Downloading Citron Emulator AppImage ****"
 # TODO: check why this is failing
 #forgejo_download "https://git.citron-emu.org/citron-emu/Citron" "citron.AppImage" "x86_64"
 
-echo "**** Downloading Xenia Canary ****"
-github_download "xenia-canary/xenia-canary-releases" "xenia_canary_linux.tar.xz" "" ""
-
-echo "**** Extracting Xenia Canary ****"
-mkdir -p xenia-canary
-tar -xf xenia_canary_linux.tar.xz -C xenia-canary
-rm xenia_canary_linux.tar.xz
+echo "**** Downloading Xenia Edge AppImage ****"
+github_download "has207/xenia-edge" "xenia.AppImage" "|select(.name|contains(\"linux\"))" "/latest"
 
 chmod -v -R 777 $EMULATORS_DIR
 chmod -v -R a+x $EMULATORS_DIR

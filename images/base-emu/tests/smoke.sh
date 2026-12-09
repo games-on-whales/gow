@@ -12,12 +12,9 @@ assert_has retroarch ffmpeg
 # 404s, the AppImage is missing here -- a silent failure at image-build
 # time we want to catch.
 for app in pcsx2-emu.AppImage xemu-emu.AppImage rpcs3-emu.AppImage \
-           cemu-emu.AppImage dolphin-emu.AppImage; do
+           cemu-emu.AppImage dolphin-emu.AppImage xenia.AppImage; do
   assert_path "/Applications/$app"
 done
-
-# Xenia is downloaded as a tarball and extracted.
-assert_path /Applications/xenia-canary
 
 # Launcher shims on PATH (added via ENV PATH in the Dockerfile).
 assert_path /Applications/launchers
