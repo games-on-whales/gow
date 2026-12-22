@@ -110,6 +110,8 @@ jobs:
     outputs:
       image_tag: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
       images: ${{ steps.prep.outputs.images }}
+      build_images: ${{ steps.prep.outputs.build_images }}
+      dockerhub_image: ${{ steps.prep.outputs.dockerhub_image }}
       has_docker_token: ${{ steps.prep.outputs.has_docker_token }}
       has_github_token: ${{ steps.prep.outputs.has_github_token }}
 
@@ -189,22 +191,21 @@ jobs:
           if [[ "${{ needs.prepare.outputs.is_fork }}" == "false" ]]; then
             echo "==> Setting variables for branch build"
 
+            BUILD_IMAGES=""
             if [ -n "${{ secrets.GITHUB_TOKEN }}" ]; then
               REGISTRY_IMAGE="ghcr.io/${{ needs.prepare.outputs.ghcr_namespace }}/${{ inputs.image_name }}"
-              if [ "$IMAGES" = "" ]; then
-                IMAGES="${REGISTRY_IMAGE}"
-              else
-                IMAGES="$IMAGES,${REGISTRY_IMAGE}"
-              fi
+              IMAGES="${REGISTRY_IMAGE}"
+              BUILD_IMAGES="${REGISTRY_IMAGE}"
 
               echo "has_github_token=true" >> $GITHUB_OUTPUT
               echo "cache_from=type=registry,ref=${build_from_cache_image}"  >> $GITHUB_OUTPUT
               echo "cache_to=type=registry,ref=${build_to_cache_image},mode=max"  >> $GITHUB_OUTPUT
               echo "==> Pushing to GitHub Container Registry"
             fi
-          
-            # Order here matters, outputting this after `ghcr.io` means that later one we'll build images on top of
-            # the Github registry. This is useful because Docker Hub has introduced a lot of rate limits
+
+            # Docker Hub is pushed in a separate best-effort step after the
+            # main build. A 429 Too Many Requests response from Docker Hub
+            # must not fail the job; GHCR is the primary registry.
             if [ -n "${{ secrets.DOCKERHUB_TOKEN }}" ]; then
               REGISTRY_IMAGE="docker.io/${{ needs.prepare.outputs.dockerhub_namespace }}/${{ inputs.image_name }}"
               if [ "$IMAGES" = "" ]; then
@@ -212,15 +213,22 @@ jobs:
               else
                 IMAGES="$IMAGES,${REGISTRY_IMAGE}"
               fi
+              echo "dockerhub_image=${REGISTRY_IMAGE}" >> $GITHUB_OUTPUT
               echo "has_docker_token=true" >> $GITHUB_OUTPUT
-              echo "==> Pushing to Docker Hub"
+              echo "==> Will push to Docker Hub (best effort)"
             fi
+
+            if [ -z "$BUILD_IMAGES" ]; then
+              BUILD_IMAGES="${IMAGES}"
+            fi
+            echo "build_images=${BUILD_IMAGES}" >> $GITHUB_OUTPUT
 
             BUILDX_OUTPUT="type=registry"
           else
             echo "==> Setting variables for pull request build"
             # we only use local tags for PR builds
             IMAGES="localhost:5000/${{ inputs.image_name }}"
+            echo "build_images=${IMAGES}" >> $GITHUB_OUTPUT
 
             # For pull requests, we save the image in a tarball
             BUILDX_OUTPUT="type=docker,dest=/tmp/${{ inputs.image_name }}-${PLATFORM_PAIR}.tar"
@@ -291,7 +299,7 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           # list of Docker images to use as base name for tags
-          images: ${{ steps.prep.outputs.images }}
+          images: ${{ steps.prep.outputs.build_images }}
           # generate Docker tags based on the following events/attributes
           tags: |
             type=semver,pattern={{version}},suffix=${{ inputs.variant != '' && format('-{0}', inputs.variant) || '' }}
@@ -370,6 +378,45 @@ jobs:
             BASE_APP_IMAGE=${{ inputs.base_app_image }}
           cache-from: ${{ steps.prep.outputs.cache_from }}
           cache-to: ${{ steps.prep.outputs.cache_to }}
+
+      # Docker Hub push is best effort: Docker Hub rate-limits (429) must not
+      # fail the job. Layers are identical to the GHCR push above, so with a
+      # warm cache this step mostly re-pushes manifests. Keep the tag rules in
+      # sync with the "Docker meta" step above.
+      - name: Docker meta (Docker Hub)
+        id: meta_dockerhub
+        if: steps.prep.outputs.has_docker_token != ''
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.prep.outputs.dockerhub_image }}
+          tags: |
+            type=semver,pattern={{version}},suffix=${{ inputs.variant != '' && format('-{0}', inputs.variant) || '' }}
+            type=semver,pattern={{major}},suffix=${{ inputs.variant != '' && format('-{0}', inputs.variant) || '' }}
+            type=edge,branch=master,suffix=${{ inputs.variant != '' && format('-{0}', inputs.variant) || '' }}
+            type=ref,event=branch,suffix=${{ inputs.variant != '' && format('-{0}', inputs.variant) || '' }}
+            type=sha,suffix=${{ inputs.variant != '' && format('-{0}', inputs.variant) || '' }}
+            ${{ inputs.variant == 'fedora' && github.event_name == 'push' && github.ref == 'refs/heads/master' && 'type=raw,value=fedora' || '' }}
+            ${{ inputs.variant == 'fedora' && github.event_name == 'push' && github.ref == 'refs/heads/master' && 'type=raw,value=fedora-45' || '' }}
+          flavor: |
+            latest=auto
+
+      - name: Push to Docker Hub (best effort)
+        id: docker_push_hub
+        if: steps.prep.outputs.has_docker_token != ''
+        continue-on-error: true
+        uses: docker/build-push-action@v7
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          context: ./${{ inputs.docker_path }}/${{ inputs.image_name }}/build${{ inputs.variant != '' && format('-{0}', inputs.variant) || '' }}
+          file: ./${{ inputs.docker_path }}/${{ inputs.image_name }}/build${{ inputs.variant != '' && format('-{0}', inputs.variant) || '' }}/Dockerfile
+          platforms: ${{ matrix.platform }}
+          outputs: type=registry
+          tags: ${{ steps.meta_dockerhub.outputs.tags }}
+          build-args: |
+            IMAGE_SOURCE=${{ steps.prep.outputs.github_server_url }}/${{ github.repository }}
+            BASE_IMAGE=${{ inputs.base_image }}
+            BASE_APP_IMAGE=${{ inputs.base_app_image }}
+          cache-from: ${{ steps.prep.outputs.cache_from }}
 
       # Smoke-test the image we just built. Two ingest paths because the
       # build step's `outputs` differs by source:
