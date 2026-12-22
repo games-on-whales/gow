@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.4
 FROM quay.io/fedora/fedora:45
 
 # Configure default user and set env

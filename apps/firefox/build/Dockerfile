@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.4
 ARG BASE_APP_IMAGE
 
 # hadolint ignore=DL3006
