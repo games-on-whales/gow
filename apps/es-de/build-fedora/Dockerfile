@@ -10,8 +10,10 @@ ENV APPIMAGE_EXTRACT_AND_RUN=1
 ARG GITHUB_REST_VERSION=2022-11-28
 
 # Downloading ES-DE AppImage.
-# Capture, validate, then download; otherwise a transient GitLab blip lets
-# `xargs wget -O esde.AppImage` run with no URL and produce a broken file.
+# ES-DE moved from the GitLab read-only mirror to git.es-de.org. The GitLab
+# releases API returns 403 for anonymous users, so query the Gitea API there.
+# Capture, validate, then download; otherwise a transient API blip lets
+# `wget -O esde.AppImage` run with no URL and produce a broken file.
 RUN <<_INSTALL_ESDE
 #!/bin/bash
 set -e
@@ -19,10 +21,10 @@ echo "**** Downloading ESDE AppImage ****"
 mkdir -p /tmp
 cd /tmp
 release_json=$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
-    https://gitlab.com/api/v4/projects/18817634/releases)
-download_url=$(echo "$release_json" | jq -r '.[0].assets.links[]|select(.name|endswith(".AppImage"))|select(.name|contains("SteamDeck")|not).direct_asset_url' | head -n 1)
+    https://git.es-de.org/api/v1/repos/application/es-de-frontend/releases)
+download_url=$(echo "$release_json" | jq -r '[.[]|select(.draft|not)|select(.prerelease|not)][0].assets[]|select(.name=="ES-DE_x64.AppImage").browser_download_url' | head -n 1)
 if [ -z "$download_url" ] || [ "$download_url" = "null" ]; then
-    echo "es-de: no non-SteamDeck .AppImage asset in latest release" >&2
+    echo "es-de: no ES-DE_x64.AppImage asset in latest release" >&2
     exit 1
 fi
 wget --tries=5 --waitretry=2 --timeout=30 -O /Applications/esde.AppImage "$download_url"
