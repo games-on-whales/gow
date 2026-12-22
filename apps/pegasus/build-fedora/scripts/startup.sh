@@ -48,7 +48,8 @@ gow_log "Retroarch - Checking RA Assets presence, if none - install them"
 if [ ! -d "$RETROARCH_CFG_DIR/assets" ]; then
     gow_log "Retroarch - No assets found, starting install"
     wget -q -P /tmp https://buildbot.libretro.com/assets/frontend/assets.zip
-    7z x /tmp/assets.zip -bso0 -bse0 -bsp1 -o"$RETROARCH_CFG_DIR/assets"
+    # 7za is provided by 7zip-standalone on Fedora and p7zip-full on Ubuntu.
+    7za x /tmp/assets.zip -bso0 -bse0 -bsp1 -o"$RETROARCH_CFG_DIR/assets"
     rm /tmp/assets.zip
 fi
 

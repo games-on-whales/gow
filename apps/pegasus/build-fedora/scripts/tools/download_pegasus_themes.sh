@@ -42,7 +42,8 @@ do
     echo "Downloading Pegasus Theme: ${THEME_NAME} from ${THEME_URL}"
     wget -q --show-progress ${THEME_URL} --output-document=/tmp/theme.zip
     echo "Extracting"
-    7z x /tmp/theme.zip -bso0 -bse0 -bsp1 -o"$PEGASUS_THEMES_DIR"
+    # 7za is provided by 7zip-standalone on Fedora and p7zip-full on Ubuntu.
+    7za x /tmp/theme.zip -bso0 -bse0 -bsp1 -o"$PEGASUS_THEMES_DIR"
     echo "Cleanup"
     rm /tmp/theme.zip
   fi
