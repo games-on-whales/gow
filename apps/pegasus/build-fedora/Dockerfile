@@ -12,8 +12,6 @@ RUN dnf install -y \
     openssl-libs \
     # pegasus still has a runtime dependency on openssl3
     openssl3-libs \
-    # 7z got removed from the base image, but is required here
-    7z
     && dnf clean all
 
 # Setup ISO mounting location
