@@ -32,6 +32,8 @@ dnf config-manager setopt fedora-cisco-openh264.enabled=1
 
 # Install Steam
 dnf install -y steam
+# libOpenGL.so.0 (glvnd) for apps linked against it, such as Eden-based emulators
+dnf install -y libglvnd-opengl
 
 # Additional packages
 dnf install -y NetworkManager bluez ibus pkexec file pciutils lsb-release
